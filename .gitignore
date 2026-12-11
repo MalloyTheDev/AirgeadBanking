@@ -28,3 +28,6 @@ Testing/
 *~
 .DS_Store
 Thumbs.db
+
+# stdout saved by tests/run_golden.cmake when run by hand
+golden_actual.txt*

@@ -457,6 +457,98 @@ TEST(ReportIgnoresCallerFormatting) {
   CHECK_EQ(out.str(), kExpectedReportWith);
 }
 
+namespace {
+
+// splits report text into its lines (without the newline characters)
+std::vector<std::string> splitLines(const std::string &t_text) {
+  std::vector<std::string> lines;
+  std::istringstream stream(t_text);
+  std::string line;
+  while (std::getline(stream, line)) {
+    lines.push_back(line);
+  }
+  return lines;
+}
+
+// checks that every data row of a report has the same width, that its
+// interest "$ " sits at the same column on every row, and that the ===
+// and --- lines are exactly as wide as the rows plus the usual 6 spaces
+void checkReportColumnsLineUp(const std::string &t_report,
+                              std::size_t t_expectedRows) {
+  const std::vector<std::string> lines = splitLines(t_report);
+  // blank line, ===, title, ===, column labels, ---, then the rows
+  CHECK_EQ(lines.size(), t_expectedRows + 6);
+  if (lines.size() != t_expectedRows + 6) {
+    return;
+  }
+
+  const std::size_t tableWidth = lines[1].length();
+  CHECK_EQ(lines[1], std::string(tableWidth, '='));
+  CHECK_EQ(lines[3], std::string(tableWidth, '='));
+  CHECK_EQ(lines[5], std::string(tableWidth, '-'));
+
+  const std::size_t rowWidth = lines[6].length();
+  const std::size_t interestSign = lines[6].rfind("$ ");
+  CHECK_EQ(tableWidth, rowWidth + 6);
+  for (std::size_t row = 6; row < lines.size(); ++row) {
+    CHECK_EQ(lines[row].length(), rowWidth);
+    CHECK_EQ(lines[row].rfind("$ "), interestSign);
+    // the balance "$ " never moves
+    CHECK_EQ(lines[row].find("$ "), static_cast<std::size_t>(21));
+  }
+
+  // the interest label sits in the same spot over the interest column as
+  // in the normal 66 wide table, where it ends 16 characters after the "$ "
+  CHECK_EQ(lines[4].length(), interestSign + 16);
+}
+
+} // namespace
+
+TEST(NormalReportKeepsTheOriginalWidth) {
+  const Investment investment(1.0, 50.0, 5.0, 5);
+  std::ostringstream out;
+  investment.displayWithMonthlyDeposits(out);
+  const std::vector<std::string> lines = splitLines(out.str());
+  CHECK_EQ(lines.at(1).length(), static_cast<std::size_t>(66));
+  checkReportColumnsLineUp(out.str(), 5);
+}
+
+TEST(HugeValuesWidenTheColumnsSoTheyStillLineUp) {
+  // the largest inputs the app allows print values over 50 digits long
+  const Investment investment(kMaxCurrencyAmount, kMaxCurrencyAmount,
+                              kMaxAnnualInterestPercent, kMaxYears);
+  std::ostringstream with;
+  investment.displayWithMonthlyDeposits(with);
+  checkReportColumnsLineUp(with.str(), static_cast<std::size_t>(kMaxYears));
+
+  std::ostringstream without;
+  investment.displayWithoutMonthlyDeposits(without);
+  checkReportColumnsLineUp(without.str(), static_cast<std::size_t>(kMaxYears));
+
+  // the table really did get wider than the normal 66 characters
+  CHECK(splitLines(with.str()).at(1).length() > 66);
+
+  // and the title is still centered in the wider table
+  const std::vector<std::string> lines = splitLines(with.str());
+  const std::string title =
+      "Balance and Interest With Additional Monthly Deposits";
+  const std::size_t padding = (lines.at(1).length() - title.length()) / 2;
+  CHECK_EQ(lines.at(2), std::string(padding, ' ') + title);
+}
+
+TEST(OnlyTheColumnThatOverflowsGetsWider) {
+  // a balance just over 12 characters but small interest: only the balance
+  // column grows, so the interest column moves right by the same amount
+  const Investment investment(123456789012.0, 0.0, 0.0, 2);
+  std::ostringstream out;
+  investment.displayWithMonthlyDeposits(out);
+  const std::vector<std::string> lines = splitLines(out.str());
+  // "123456789012.00" is 15 characters, 3 more than normal
+  CHECK_EQ(lines.at(1).length(), static_cast<std::size_t>(66 + 3));
+  CHECK_EQ(lines.at(6).rfind("$ "), static_cast<std::size_t>(46 + 3));
+  checkReportColumnsLineUp(out.str(), 2);
+}
+
 TEST(EmptyReportPrintsOnlyTheHeader) {
   const Investment investment(1.0, 50.0, 5.0, 0);
   std::ostringstream out;

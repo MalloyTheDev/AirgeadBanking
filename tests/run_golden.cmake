@@ -9,10 +9,17 @@
 #         [-DEXPECTED_EXIT=0]        exit code the program must return
 #         [-DTIMEOUT_SECONDS=10]     a run longer than this counts as a hang
 #         [-DALLOW_STDERR=OFF]       by default anything on stderr fails the test
-#         [-DACTUAL_OUTPUT_FILE=<path>]  where to save stdout on a mismatch
-#                                        (otherwise it is printed, cut at
-#                                        8000 characters)
+#         [-DACTUAL_OUTPUT_FILE=<path>]  where the program's stdout is saved
+#                                        (default: golden_actual.txt in the
+#                                        directory cmake is run from)
 #         -P run_golden.cmake
+#
+# The program's output goes straight to files instead of memory, so a
+# runaway loop cannot eat RAM while the timeout runs. If stdout ends up far
+# bigger than the expected file only about its first 8000 bytes are read
+# back and kept. On a mismatch the first 8000 characters of stdout are
+# printed, indented so CMake keeps every space exactly as the program
+# printed it.
 #
 # Line endings are normalized to LF on both sides before comparing, so the
 # test works the same on Windows (CRLF console output, autocrlf checkouts).
@@ -41,19 +48,53 @@ foreach(neededFile "${EXECUTABLE}" "${INPUT_FILE}" "${EXPECTED_FILE}")
   endif()
 endforeach()
 
+if(NOT DEFINED ACTUAL_OUTPUT_FILE OR ACTUAL_OUTPUT_FILE STREQUAL "")
+  set(ACTUAL_OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/golden_actual.txt")
+endif()
+set(actualErrorFile "${ACTUAL_OUTPUT_FILE}.stderr")
+get_filename_component(actualOutputDir "${ACTUAL_OUTPUT_FILE}" DIRECTORY)
+file(MAKE_DIRECTORY "${actualOutputDir}")
+
 execute_process(
   COMMAND "${EXECUTABLE}"
   INPUT_FILE "${INPUT_FILE}"
-  OUTPUT_VARIABLE actualOutput
-  ERROR_VARIABLE actualError
+  OUTPUT_FILE "${ACTUAL_OUTPUT_FILE}"
+  ERROR_FILE "${actualErrorFile}"
   RESULT_VARIABLE exitResult
   TIMEOUT ${TIMEOUT_SECONDS})
 
 file(READ "${EXPECTED_FILE}" expectedOutput)
-
-string(REPLACE "\r\n" "\n" actualOutput "${actualOutput}")
 string(REPLACE "\r\n" "\n" expectedOutput "${expectedOutput}")
+
+# A correct run can only be a little bigger than the expected file (CRLF
+# line endings on Windows at most double it), so anything far bigger is a
+# runaway and is never read into memory in full.
+file(SIZE "${EXPECTED_FILE}" expectedSize)
+file(SIZE "${ACTUAL_OUTPUT_FILE}" actualSize)
+math(EXPR sizeLimit "${expectedSize} * 2 + 65536")
+set(outputTooLarge FALSE)
+if(actualSize GREATER sizeLimit)
+  set(outputTooLarge TRUE)
+  file(READ "${ACTUAL_OUTPUT_FILE}" actualOutput LIMIT 8000)
+  # keep only the start on disk too, a runaway can write hundreds of MB
+  file(WRITE "${ACTUAL_OUTPUT_FILE}" "${actualOutput}")
+else()
+  file(READ "${ACTUAL_OUTPUT_FILE}" actualOutput)
+endif()
+string(REPLACE "\r\n" "\n" actualOutput "${actualOutput}")
+
+file(SIZE "${actualErrorFile}" errorSize)
+file(READ "${actualErrorFile}" actualError LIMIT 8000)
 string(REPLACE "\r\n" "\n" actualError "${actualError}")
+file(REMOVE "${actualErrorFile}")
+
+# CMake rewraps unindented lines of a message, which would hide alignment
+# problems, so every line of program output is shown with an indent.
+function(indent_lines t_text t_outVar)
+  string(REGEX REPLACE "\n$" "" indented "${t_text}")
+  string(REPLACE "\n" "\n    | " indented "${indented}")
+  set(${t_outVar} "    | ${indented}\n" PARENT_SCOPE)
+endfunction()
 
 set(failures "")
 
@@ -67,11 +108,18 @@ elseif(NOT exitResult EQUAL EXPECTED_EXIT)
     "  Exit code was ${exitResult}, expected ${EXPECTED_EXIT}\n")
 endif()
 
-if(NOT ALLOW_STDERR AND NOT actualError STREQUAL "")
-  string(APPEND failures "  Program wrote to stderr:\n${actualError}\n")
+if(NOT ALLOW_STDERR AND errorSize GREATER 0)
+  indent_lines("${actualError}" shownError)
+  string(APPEND failures
+    "  Program wrote ${errorSize} bytes to stderr (first 8000 shown):\n"
+    "${shownError}")
 endif()
 
-if(NOT actualOutput STREQUAL expectedOutput)
+if(outputTooLarge)
+  string(APPEND failures
+    "  stdout was ${actualSize} bytes, far more than the ${expectedSize} byte"
+    " expected file, so it was not compared line by line\n")
+elseif(NOT actualOutput STREQUAL expectedOutput)
   # Walk both outputs line by line to report the first line that differs.
   set(lineNumber 1)
   set(restActual "${actualOutput}")
@@ -107,25 +155,24 @@ if(NOT actualOutput STREQUAL expectedOutput)
     "  First difference at line ${lineNumber}:\n"
     "    expected: [${expectedLine}]\n"
     "    actual:   [${actualLine}]\n")
+endif()
 
-  if(DEFINED ACTUAL_OUTPUT_FILE AND NOT ACTUAL_OUTPUT_FILE STREQUAL "")
-    file(WRITE "${ACTUAL_OUTPUT_FILE}" "${actualOutput}")
-    string(APPEND failures "  Full stdout saved to ${ACTUAL_OUTPUT_FILE}\n")
-  else()
-    # Keep the log readable if a runaway loop printed a huge amount.
-    string(LENGTH "${actualOutput}" actualLength)
-    if(actualLength GREATER 8000)
-      string(SUBSTRING "${actualOutput}" 0 8000 shownOutput)
-      set(shownNote "(first 8000 of ${actualLength} characters)")
-    else()
-      set(shownOutput "${actualOutput}")
-      set(shownNote "")
-    endif()
-    string(APPEND failures
-      "  stdout ${shownNote}:\n"
-      "----- begin actual -----\n${shownOutput}\n"
-      "----- end actual -----\n")
+if(NOT failures STREQUAL "")
+  # show the start of stdout so the problem is visible right in the log
+  string(LENGTH "${actualOutput}" shownLength)
+  if(shownLength GREATER 8000)
+    string(SUBSTRING "${actualOutput}" 0 8000 actualOutput)
   endif()
+  indent_lines("${actualOutput}" shownOutput)
+  if(outputTooLarge)
+    set(savedNote "About the first 8000 bytes of stdout saved to")
+  else()
+    set(savedNote "Full stdout saved to")
+  endif()
+  string(APPEND failures
+    "  ${savedNote} ${ACTUAL_OUTPUT_FILE}\n"
+    "  First part of stdout:\n"
+    "${shownOutput}")
 endif()
 
 if(NOT failures STREQUAL "")

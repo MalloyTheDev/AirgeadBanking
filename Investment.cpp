@@ -8,9 +8,12 @@
 // ============================================================================
 
 #include "Investment.h"
-#include <iomanip> // need this for setw, setprecision, fixed
+#include <algorithm> // for max
+#include <iomanip>   // need this for setw, setprecision, fixed
 #include <ios>
+#include <locale>
 #include <ostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -41,6 +44,24 @@ private:
   char m_fill;
   streamsize m_precision;
 };
+
+// the original table layout, used as is whenever every value fits
+const int kYearWidth = 8;           // year column
+const int kBalanceSignWidth = 15;   // space before the balance "$ "
+const int kInterestSignWidth = 13;  // space before the interest "$ "
+const int kDefaultValueWidth = 12;  // room for one dollar amount
+const int kBalanceLabelWidth = 24;  // "Year End Balance" label
+const int kInterestLabelWidth = 30; // "Year End Earned Interest" label
+const int kDefaultTableWidth = 66;  // the ===, --- lines and title centering
+
+// how many characters a dollar amount takes with 2 decimal places,
+// using the same locale the report will be printed with
+int formattedWidth(double t_value, const locale &t_locale) {
+  ostringstream stream;
+  stream.imbue(t_locale);
+  stream << fixed << setprecision(2) << t_value;
+  return static_cast<int>(stream.str().length());
+}
 
 } // namespace
 
@@ -136,38 +157,67 @@ vector<YearlyResult> Investment::calculateWithMonthlyDeposits() const {
   return calculateYearlyResults(m_monthlyDeposit);
 }
 
+// looks at every value in the report and widens a money column only if
+// something would not fit in the normal 12 characters, so normal sized
+// reports look exactly like before and huge values still line up
+Investment::ReportLayout
+Investment::calculateReportLayout(const ostream &t_out,
+                                  const vector<YearlyResult> &t_results) const {
+  ReportLayout layout{kDefaultValueWidth, kDefaultValueWidth};
+
+  for (const YearlyResult &result : t_results) {
+    layout.balanceWidth =
+        max(layout.balanceWidth,
+            formattedWidth(result.yearEndBalance, t_out.getloc()));
+    layout.interestWidth =
+        max(layout.interestWidth,
+            formattedWidth(result.yearEndInterest, t_out.getloc()));
+  }
+
+  return layout;
+}
+
 // prints the header section at the top of each report
-void Investment::printReportHeader(ostream &t_out,
-                                   const string &t_title) const {
+void Investment::printReportHeader(ostream &t_out, const string &t_title,
+                                   const ReportLayout &t_layout) const {
+  // any extra width on the balance column pushes the interest column right,
+  // and both extras make the whole table wider
+  const int balanceExtra = t_layout.balanceWidth - kDefaultValueWidth;
+  const int interestExtra = t_layout.interestWidth - kDefaultValueWidth;
+  const int tableWidth = kDefaultTableWidth + balanceExtra + interestExtra;
+
   t_out << endl;
-  t_out << setfill('=') << setw(66) << "=" << endl;
+  t_out << setfill('=') << setw(tableWidth) << "=" << endl;
   t_out << setfill(' ');
 
   // figure out the padding so the title is centered
   // right has to be set here since a row before this may have left it on left
-  int padding = (66 - static_cast<int>(t_title.length())) / 2;
+  int padding = (tableWidth - static_cast<int>(t_title.length())) / 2;
   t_out << right << setw(padding + static_cast<int>(t_title.length()))
         << t_title << endl;
 
-  t_out << setfill('=') << setw(66) << "=" << endl;
+  t_out << setfill('=') << setw(tableWidth) << "=" << endl;
   t_out << setfill(' ');
 
   // column labels
-  t_out << right << setw(8) << "Year" << setw(24) << "Year End Balance"
-        << setw(30) << "Year End Earned Interest" << endl;
+  t_out << right << setw(kYearWidth) << "Year" << setw(kBalanceLabelWidth)
+        << "Year End Balance" << setw(kInterestLabelWidth + balanceExtra)
+        << "Year End Earned Interest" << endl;
 
   // line under headers
-  t_out << setfill('-') << setw(66) << "-" << endl;
+  t_out << setfill('-') << setw(tableWidth) << "-" << endl;
   t_out << setfill(' ');
 }
 
 // prints one row of data (year number, balance, interest)
-void Investment::printReportRow(ostream &t_out, int t_year, double t_balance,
+void Investment::printReportRow(ostream &t_out, const ReportLayout &t_layout,
+                                int t_year, double t_balance,
                                 double t_interest) const {
-  t_out << right << setw(8) << t_year << setw(15) << "$ " << fixed
-        << setprecision(2) << left << setw(12) << t_balance << right << setw(13)
-        << "$ " << fixed << setprecision(2) << left << setw(12) << t_interest
-        << endl;
+  t_out << right << setw(kYearWidth) << t_year << setw(kBalanceSignWidth)
+        << "$ " << fixed << setprecision(2) << left
+        << setw(t_layout.balanceWidth) << t_balance << right
+        << setw(kInterestSignWidth) << "$ " << fixed << setprecision(2) << left
+        << setw(t_layout.interestWidth) << t_interest << endl;
 }
 
 // prints the header and then every year's row
@@ -181,10 +231,12 @@ void Investment::printReport(ostream &t_out, const string &t_title,
   t_out.flags(ios_base::dec);
   t_out.fill(' ');
 
-  printReportHeader(t_out, t_title);
+  const ReportLayout layout = calculateReportLayout(t_out, t_results);
+
+  printReportHeader(t_out, t_title, layout);
 
   for (const YearlyResult &result : t_results) {
-    printReportRow(t_out, result.year, result.yearEndBalance,
+    printReportRow(t_out, layout, result.year, result.yearEndBalance,
                    result.yearEndInterest);
   }
 }

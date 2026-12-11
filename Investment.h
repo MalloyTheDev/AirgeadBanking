@@ -60,16 +60,29 @@ private:
   // shared math for both reports, only the monthly deposit is different
   std::vector<YearlyResult> calculateYearlyResults(double t_deposit) const;
 
+  // how wide the two money columns are for one report
+  // normally 12 characters each, wider only when a value would not fit
+  struct ReportLayout {
+    int balanceWidth;
+    int interestWidth;
+  };
+
   // prints a whole report (header plus one row per year)
   void printReport(std::ostream &t_out, const std::string &t_title,
                    const std::vector<YearlyResult> &t_results) const;
 
+  // picks the column widths so every value in the report lines up
+  ReportLayout
+  calculateReportLayout(const std::ostream &t_out,
+                        const std::vector<YearlyResult> &t_results) const;
+
   // helper to print the top section of each report table
-  void printReportHeader(std::ostream &t_out, const std::string &t_title) const;
+  void printReportHeader(std::ostream &t_out, const std::string &t_title,
+                         const ReportLayout &t_layout) const;
 
   // helper to print one row of data in the table
-  void printReportRow(std::ostream &t_out, int t_year, double t_balance,
-                      double t_interest) const;
+  void printReportRow(std::ostream &t_out, const ReportLayout &t_layout,
+                      int t_year, double t_balance, double t_interest) const;
 
   // figures out how much interest is earned in a single month
   double calculateMonthlyInterest(double t_balance, double t_deposit) const;
