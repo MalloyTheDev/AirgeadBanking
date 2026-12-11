@@ -1,0 +1,6 @@
+---
+# The existing sources follow plain LLVM style, so keep it that way.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++17
+...

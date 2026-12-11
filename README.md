@@ -17,14 +17,40 @@ The application is structured around an `Investment` class that holds the financ
 * `main.cpp` is the driver file with the user interaction loop and input validation.
 * `Investment.h` is the header file declaring the `Investment` class.
 * `Investment.cpp` contains the compound interest logic and report formatting.
+* `InputParsing.h` and `InputParsing.cpp` turn a typed line into a number and reject anything that is not a clean value in range.
 * `Pseudocode.md` is the pseudocode design document I wrote before implementation.
+* `CMakeLists.txt` is the CMake build for the app and the tests.
+* `tests/` holds the unit tests (`unit_tests.cpp` with a small `test_framework.h`), plus golden tests in `tests/golden/` that pipe a saved input file into the app and compare the output line for line (`run_golden.cmake` runs them).
+* `.github/workflows/ci.yml` is the GitHub Actions workflow that builds and tests on Linux, macOS and Windows, runs the sanitizers, and checks formatting with clang-format and clang-tidy.
 
 ## How to Build and Run
 
+The quickest way is plain g++ with all three source files:
+
 ```bash
-g++ -std=c++17 main.cpp Investment.cpp -o airgead
+g++ -std=c++17 main.cpp Investment.cpp InputParsing.cpp -o airgead
 ./airgead
 ```
+
+To build with CMake (3.16 or newer) and run the tests:
+
+```bash
+cmake -S . -B build
+cmake --build build
+cd build
+ctest --output-on-failure
+./airgead
+```
+
+On Windows with Visual Studio the build is multi-config, so add `--config Release` to the build command and `-C Release` to the ctest command. The executable ends up in `build/Release/` there.
+
+Input limits:
+
+* Initial investment and monthly deposit can be from 0 up to 1,000,000,000.
+* Annual interest can be from 0 up to 100 percent.
+* Number of years has to be a whole number from 1 to 100.
+
+Anything outside those ranges, or anything with extra characters after the number (like `12abc` or `12.5` for years), gets an error and the prompt asks again. If the input ends (Ctrl+D, or a piped file runs out) the program prints `No more input. Exiting.` and quits.
 
 ---
 

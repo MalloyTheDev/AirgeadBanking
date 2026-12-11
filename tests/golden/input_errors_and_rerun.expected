@@ -1,0 +1,74 @@
+
+****************************************
+**   Airgead Banking Investment App  **
+****************************************
+Initial Investment Amount: $  Error: Input was not a valid number. Please try again.
+Initial Investment Amount: $  Error: Value cannot be negative. Please try again.
+Initial Investment Amount: $Monthly Deposit: $Annual Interest (%): Number of Years:   Error: Value must be greater than zero. Please try again.
+Number of Years: 
+****************************************
+**       Data Input Confirmed        **
+****************************************
+  Initial Investment Amount: $1000.00
+  Monthly Deposit:           $100.00
+  Annual Interest:            0.00%
+  Number of Years:            3
+****************************************
+
+Press Enter to continue...
+
+==================================================================
+     Balance and Interest Without Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 1000.00                $ 0.00        
+       2             $ 1000.00                $ 0.00        
+       3             $ 1000.00                $ 0.00        
+
+
+==================================================================
+      Balance and Interest With Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 2200.00                $ 0.00        
+       2             $ 3400.00                $ 0.00        
+       3             $ 4600.00                $ 0.00        
+
+Would you like to test with different values? (y/n): 
+****************************************
+**   Airgead Banking Investment App  **
+****************************************
+Initial Investment Amount: $Monthly Deposit: $Annual Interest (%): Number of Years: 
+****************************************
+**       Data Input Confirmed        **
+****************************************
+  Initial Investment Amount: $500.00
+  Monthly Deposit:           $25.00
+  Annual Interest:            4.50%
+  Number of Years:            2
+****************************************
+
+Press Enter to continue...
+
+==================================================================
+     Balance and Interest Without Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 522.97                 $ 22.97       
+       2             $ 547.00                 $ 24.03       
+
+
+==================================================================
+      Balance and Interest With Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 830.38                 $ 30.38       
+       2             $ 1175.95                $ 45.56       
+
+Would you like to test with different values? (y/n): 
+Thank you for using the Airgead Banking Investment Calculator!
+Goodbye.

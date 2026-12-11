@@ -1,0 +1,42 @@
+
+****************************************
+**   Airgead Banking Investment App  **
+****************************************
+Initial Investment Amount: $Monthly Deposit: $Annual Interest (%): Number of Years: 
+****************************************
+**       Data Input Confirmed        **
+****************************************
+  Initial Investment Amount: $1.00
+  Monthly Deposit:           $50.00
+  Annual Interest:            5.00%
+  Number of Years:            5
+****************************************
+
+Press Enter to continue...
+
+==================================================================
+     Balance and Interest Without Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 1.05                   $ 0.05        
+       2             $ 1.10                   $ 0.05        
+       3             $ 1.16                   $ 0.06        
+       4             $ 1.22                   $ 0.06        
+       5             $ 1.28                   $ 0.06        
+
+
+==================================================================
+      Balance and Interest With Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 617.55                 $ 16.55       
+       2             $ 1265.65                $ 48.10       
+       3             $ 1946.90                $ 81.25       
+       4             $ 2663.01                $ 116.11      
+       5             $ 3415.76                $ 152.75      
+
+Would you like to test with different values? (y/n): 
+Thank you for using the Airgead Banking Investment Calculator!
+Goodbye.

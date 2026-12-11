@@ -1,0 +1,46 @@
+
+****************************************
+**   Airgead Banking Investment App  **
+****************************************
+Initial Investment Amount: $  Error: Input was not a valid number. Please try again.
+Initial Investment Amount: $  Error: Value cannot be greater than 1000000000. Please try again.
+Initial Investment Amount: $  Error: Input was not a valid number. Please try again.
+Initial Investment Amount: $  Error: Input was not a valid number. Please try again.
+Initial Investment Amount: $Monthly Deposit: $  Error: Value cannot be negative. Please try again.
+Monthly Deposit: $Annual Interest (%):   Error: Value cannot be greater than 100. Please try again.
+Annual Interest (%): Number of Years:   Error: Input was not a valid integer. Please try again.
+Number of Years:   Error: Value cannot be greater than 100. Please try again.
+Number of Years:   Error: Input was not a valid integer. Please try again.
+Number of Years:   Error: Value must be greater than zero. Please try again.
+Number of Years: 
+****************************************
+**       Data Input Confirmed        **
+****************************************
+  Initial Investment Amount: $1000.00
+  Monthly Deposit:           $50.00
+  Annual Interest:            5.00%
+  Number of Years:            2
+****************************************
+
+Press Enter to continue...
+
+==================================================================
+     Balance and Interest Without Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 1051.16                $ 51.16       
+       2             $ 1104.94                $ 53.78       
+
+
+==================================================================
+      Balance and Interest With Additional Monthly Deposits
+==================================================================
+    Year        Year End Balance      Year End Earned Interest
+------------------------------------------------------------------
+       1             $ 1667.66                $ 67.66       
+       2             $ 2369.48                $ 101.82      
+
+Would you like to test with different values? (y/n): 
+Thank you for using the Airgead Banking Investment Calculator!
+Goodbye.

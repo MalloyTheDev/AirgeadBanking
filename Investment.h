@@ -9,7 +9,17 @@
 #ifndef AIRGEAD_BANKING_INVESTMENT_H_
 #define AIRGEAD_BANKING_INVESTMENT_H_
 
+#include <iostream>
+#include <ostream>
 #include <string>
+#include <vector>
+
+// one row of a report: the year number and the totals at the end of it
+struct YearlyResult {
+  int year;               // which year this row is for (starts at 1)
+  double yearEndBalance;  // balance after the last month of the year
+  double yearEndInterest; // interest earned during just this year
+};
 
 class Investment {
 public:
@@ -31,9 +41,15 @@ public:
   double getAnnualInterest() const;
   int getNumberOfYears() const;
 
-  // these two do the main work - they calculate and print each report
-  void displayWithoutMonthlyDeposits() const;
-  void displayWithMonthlyDeposits() const;
+  // these two do the math and return one result per year
+  // (an empty vector if the number of years is zero or less)
+  std::vector<YearlyResult> calculateWithoutMonthlyDeposits() const;
+  std::vector<YearlyResult> calculateWithMonthlyDeposits() const;
+
+  // these two print each report using the results above
+  // the stream's formatting is put back the way it was when they finish
+  void displayWithoutMonthlyDeposits(std::ostream &t_out = std::cout) const;
+  void displayWithMonthlyDeposits(std::ostream &t_out = std::cout) const;
 
 private:
   double m_initialAmount;  // how much they start with
@@ -41,11 +57,19 @@ private:
   double m_annualInterest; // yearly interest rate as a percent
   int m_numberOfYears;     // how many years to run the calculation
 
+  // shared math for both reports, only the monthly deposit is different
+  std::vector<YearlyResult> calculateYearlyResults(double t_deposit) const;
+
+  // prints a whole report (header plus one row per year)
+  void printReport(std::ostream &t_out, const std::string &t_title,
+                   const std::vector<YearlyResult> &t_results) const;
+
   // helper to print the top section of each report table
-  void printReportHeader(const std::string &t_title) const;
+  void printReportHeader(std::ostream &t_out, const std::string &t_title) const;
 
   // helper to print one row of data in the table
-  void printReportRow(int t_year, double t_balance, double t_interest) const;
+  void printReportRow(std::ostream &t_out, int t_year, double t_balance,
+                      double t_interest) const;
 
   // figures out how much interest is earned in a single month
   double calculateMonthlyInterest(double t_balance, double t_deposit) const;

@@ -7,21 +7,33 @@
 //              deposits and one with. They can re-run it with new values.
 // ============================================================================
 
+#include "InputParsing.h"
 #include "Investment.h"
+#include <exception>
 #include <iomanip>
 #include <iostream>
-#include <limits>    // for numeric_limits used in input validation
 #include <stdexcept> // for runtime_error exceptions
 #include <string>
 
 using namespace std;
 
+// thrown when there is nothing left to read (Ctrl+D, Ctrl+Z or a closed pipe)
+// this does NOT derive from runtime_error on purpose, so the prompt loops
+// below dont catch it and keep asking forever
+class InputClosedError : public exception {
+public:
+  const char *what() const noexcept override {
+    return "No more input is available.";
+  }
+};
+
 // function prototypes
 void displayInputScreen();
 void displayConfirmation(double t_initialAmount, double t_monthlyDeposit,
                          double t_annualInterest, int t_numberOfYears);
-double getPositiveDouble(const string &t_prompt);
-int getPositiveInt(const string &t_prompt);
+string readInputLine();
+double getNonNegativeDouble(const string &t_prompt, double t_maxValue);
+int getPositiveInt(const string &t_prompt, int t_maxValue);
 void pauseScreen();
 void runApplication();
 
@@ -30,6 +42,10 @@ void runApplication();
 int main() {
   try {
     runApplication();
+  } catch (const InputClosedError &) {
+    // input ran out, so there is nothing more to do but stop normally
+    cout << "\nNo more input. Exiting." << endl;
+    return 0;
   } catch (const exception &t_error) {
     // if something unexpected breaks, let the user know and exit cleanly
     cerr << "A fatal error occurred: " << t_error.what() << endl;
@@ -42,16 +58,19 @@ int main() {
 
 // this is where the actual program loop runs
 void runApplication() {
-  char userChoice;
+  bool runAgain = false;
 
   do {
     displayInputScreen(); // show the header
 
     // get all four inputs from the user (each one validates itself)
-    double initialAmount = getPositiveDouble("Initial Investment Amount: $");
-    double monthlyDeposit = getPositiveDouble("Monthly Deposit: $");
-    double annualInterest = getPositiveDouble("Annual Interest (%): ");
-    int numberOfYears = getPositiveInt("Number of Years: ");
+    double initialAmount = getNonNegativeDouble("Initial Investment Amount: $",
+                                                kMaxCurrencyAmount);
+    double monthlyDeposit =
+        getNonNegativeDouble("Monthly Deposit: $", kMaxCurrencyAmount);
+    double annualInterest = getNonNegativeDouble("Annual Interest (%): ",
+                                                 kMaxAnnualInterestPercent);
+    int numberOfYears = getPositiveInt("Number of Years: ", kMaxYears);
 
     // show them what they typed in so they can double check
     displayConfirmation(initialAmount, monthlyDeposit, annualInterest,
@@ -71,10 +90,9 @@ void runApplication() {
     // see if they want to go again with different numbers
     cout << endl;
     cout << "Would you like to test with different values? (y/n): ";
-    cin >> userChoice;
-    cin.ignore(numeric_limits<streamsize>::max(), '\n'); // clear leftover input
+    runAgain = isYesResponse(readInputLine());
 
-  } while (userChoice == 'y' || userChoice == 'Y');
+  } while (runAgain);
 
   cout << endl;
   cout << "Thank you for using the Airgead Banking Investment Calculator!"
@@ -110,61 +128,37 @@ void displayConfirmation(double t_initialAmount, double t_monthlyDeposit,
   cout << setfill(' ');
 }
 
-// asks for a positive double and keeps asking until they give a valid one
-// uses try/catch like Airgead standards want instead of just if statements
-double getPositiveDouble(const string &t_prompt) {
-  double value;
+// reads one whole line of input
+// throws InputClosedError if there is nothing left to read, since retrying
+// at that point would just loop forever
+string readInputLine() {
+  string line;
+  if (!getline(cin, line)) {
+    throw InputClosedError();
+  }
+  return line;
+}
 
+// asks for a number that is zero or more and keeps asking until they give a
+// valid one, uses try/catch like Airgead standards want
+double getNonNegativeDouble(const string &t_prompt, double t_maxValue) {
   while (true) {
     try {
       cout << t_prompt;
-      cin >> value;
-
-      // if they typed something thats not a number
-      if (cin.fail()) {
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        throw runtime_error("Input was not a valid number.");
-      }
-
-      // cant have negative money
-      if (value < 0) {
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        throw runtime_error("Value cannot be negative.");
-      }
-
-      cin.ignore(numeric_limits<streamsize>::max(), '\n');
-      return value;
+      return parseNonNegativeDouble(readInputLine(), t_maxValue);
     } catch (const runtime_error &t_error) {
       cout << "  Error: " << t_error.what() << " Please try again." << endl;
     }
   }
 }
 
-// same idea as getPositiveDouble but for integers
+// same idea as getNonNegativeDouble but for whole numbers
 // needs to be greater than zero since you cant invest for 0 years
-int getPositiveInt(const string &t_prompt) {
-  int value;
-
+int getPositiveInt(const string &t_prompt, int t_maxValue) {
   while (true) {
     try {
       cout << t_prompt;
-      cin >> value;
-
-      if (cin.fail()) {
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        throw runtime_error("Input was not a valid integer.");
-      }
-
-      // years has to be at least 1
-      if (value <= 0) {
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        throw runtime_error("Value must be greater than zero.");
-      }
-
-      cin.ignore(numeric_limits<streamsize>::max(), '\n');
-      return value;
+      return parsePositiveInt(readInputLine(), t_maxValue);
     } catch (const runtime_error &t_error) {
       cout << "  Error: " << t_error.what() << " Please try again." << endl;
     }
@@ -174,5 +168,5 @@ int getPositiveInt(const string &t_prompt) {
 // just waits for them to press enter
 void pauseScreen() {
   cout << endl << "Press Enter to continue..." << endl;
-  cin.get();
+  readInputLine(); // whatever they typed on this line is ignored
 }

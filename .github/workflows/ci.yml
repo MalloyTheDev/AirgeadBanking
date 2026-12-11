@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC
+            os: ubuntu-24.04
+            compiler: -DCMAKE_CXX_COMPILER=g++
+          - name: Linux Clang
+            os: ubuntu-24.04
+            compiler: -DCMAKE_CXX_COMPILER=clang++
+          - name: macOS AppleClang
+            os: macos-latest
+            compiler: ""
+          - name: Windows MSVC
+            os: windows-latest
+            compiler: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DAIRGEAD_WARNINGS_AS_ERRORS=ON
+          ${{ matrix.compiler }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  sanitizers:
+    name: Sanitizers (Linux GCC, ASan + UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=g++
+          -DAIRGEAD_ENABLE_SANITIZERS=ON
+          -DAIRGEAD_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  lint:
+    name: Lint (clang-format and clang-tidy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Pick tool versions
+        run: |
+          CLANG_FORMAT="$(command -v clang-format-18 || command -v clang-format)"
+          CLANG_TIDY="$(command -v clang-tidy-18 || command -v clang-tidy)"
+          CLANGXX="$(command -v clang++-18 || command -v clang++)"
+          echo "CLANG_FORMAT=$CLANG_FORMAT" >> "$GITHUB_ENV"
+          echo "CLANG_TIDY=$CLANG_TIDY" >> "$GITHUB_ENV"
+          echo "CLANGXX=$CLANGXX" >> "$GITHUB_ENV"
+          "$CLANG_FORMAT" --version
+          "$CLANG_TIDY" --version
+          "$CLANGXX" --version
+
+      - name: Check formatting
+        run: |
+          git ls-files -z '*.cpp' '*.h' | xargs -0 "$CLANG_FORMAT" --style=file --dry-run --Werror
+
+      - name: Configure for clang-tidy
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER="$CLANGXX"
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run clang-tidy
+        run: |
+          "$CLANG_TIDY" -p build --quiet main.cpp Investment.cpp InputParsing.cpp
+
+  plain-build:
+    name: README g++ build and golden check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build with the README command
+        run: g++ -std=c++17 -Wall -Wextra -Werror main.cpp Investment.cpp InputParsing.cpp -o airgead
+
+      - name: Valid run matches the golden output
+        run: |
+          timeout 10 ./airgead < tests/golden/valid_run.in > valid_run.actual
+          diff -u tests/golden/valid_run.expected valid_run.actual
+
+      - name: End of input exits cleanly
+        run: |
+          timeout 10 ./airgead < tests/golden/end_of_input.in > end_of_input.actual
+          diff -u tests/golden/end_of_input.expected end_of_input.actual

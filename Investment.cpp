@@ -9,10 +9,40 @@
 
 #include "Investment.h"
 #include <iomanip> // need this for setw, setprecision, fixed
-#include <iostream>
+#include <ios>
+#include <ostream>
 #include <string>
+#include <vector>
 
 using namespace std;
+
+namespace {
+
+// saves a stream's flags, fill character and precision, and puts them
+// back when it goes out of scope (even if something throws)
+class StreamStateGuard {
+public:
+  explicit StreamStateGuard(ostream &t_stream)
+      : m_stream(t_stream), m_flags(t_stream.flags()), m_fill(t_stream.fill()),
+        m_precision(t_stream.precision()) {}
+
+  ~StreamStateGuard() {
+    m_stream.flags(m_flags);
+    m_stream.fill(m_fill);
+    m_stream.precision(m_precision);
+  }
+
+  StreamStateGuard(const StreamStateGuard &) = delete;
+  StreamStateGuard &operator=(const StreamStateGuard &) = delete;
+
+private:
+  ostream &m_stream;
+  ios_base::fmtflags m_flags;
+  char m_fill;
+  streamsize m_precision;
+};
+
+} // namespace
 
 // default constructor - just zeros everything out
 Investment::Investment() {
@@ -66,79 +96,107 @@ double Investment::calculateMonthlyInterest(double t_balance,
   return (t_balance + t_deposit) * ((m_annualInterest / 100.0) / 12.0);
 }
 
-// prints the header section at the top of each report
-void Investment::printReportHeader(const string &t_title) const {
-  cout << endl;
-  cout << setfill('=') << setw(66) << "=" << endl;
-  cout << setfill(' ');
-
-  // figure out the padding so the title is centered
-  int padding = (66 - static_cast<int>(t_title.length())) / 2;
-  cout << setw(padding + static_cast<int>(t_title.length())) << t_title << endl;
-
-  cout << setfill('=') << setw(66) << "=" << endl;
-  cout << setfill(' ');
-
-  // column labels
-  cout << right << setw(8) << "Year" << setw(24) << "Year End Balance"
-       << setw(30) << "Year End Earned Interest" << endl;
-
-  // line under headers
-  cout << setfill('-') << setw(66) << "-" << endl;
-  cout << setfill(' ');
-}
-
-// prints one row of data (year number, balance, interest)
-void Investment::printReportRow(int t_year, double t_balance,
-                                double t_interest) const {
-  cout << right << setw(8) << t_year << setw(15) << "$ " << fixed
-       << setprecision(2) << left << setw(12) << t_balance << right << setw(13)
-       << "$ " << fixed << setprecision(2) << left << setw(12) << t_interest
-       << endl;
-}
-
-// report for growth WITHOUT any extra monthly deposits
-// only the initial amount earns interest here
-void Investment::displayWithoutMonthlyDeposits() const {
-  printReportHeader("Balance and Interest Without Additional Monthly Deposits");
+// runs the month by month math and keeps one result per year
+// with a deposit of 0.0 this gives exactly the same numbers as only
+// adding the interest, since adding 0.0 to a nonzero number never changes it
+vector<YearlyResult>
+Investment::calculateYearlyResults(double t_deposit) const {
+  vector<YearlyResult> results; // stays empty if years is zero or less
 
   double balance = m_initialAmount; // start with what they invested
 
-  for (int year = 1; year <= m_numberOfYears; ++year) {
-    double yearInterest = 0.0; // tracks total interest for this year
-
-    // go through each month and add interest
-    for (int month = 1; month <= 12; ++month) {
-      double monthlyInterest =
-          calculateMonthlyInterest(balance, 0.0); // no deposit
-      yearInterest += monthlyInterest;
-      balance += monthlyInterest; // balance grows each month
-    }
-
-    printReportRow(year, balance, yearInterest);
-  }
-}
-
-// report for growth WITH the monthly deposits included
-// each month adds the deposit and interest to the balance
-void Investment::displayWithMonthlyDeposits() const {
-  cout << fixed << setprecision(2);
-  string title = "Balance and Interest With Additional Monthly Deposits";
-  printReportHeader(title);
-
-  double balance = m_initialAmount; // start with initial investment
-
-  for (int year = 1; year <= m_numberOfYears; ++year) {
+  // counting from 0 with < means the counter never goes past the largest int
+  // (year <= m_numberOfYears would overflow if m_numberOfYears was INT_MAX)
+  for (int yearIndex = 0; yearIndex < m_numberOfYears; ++yearIndex) {
+    const int year = yearIndex + 1;
     double yearInterest = 0.0; // tracks total interest for this year
 
     for (int month = 1; month <= 12; ++month) {
       // interest is based on balance + that months deposit
-      double monthlyInterest =
-          calculateMonthlyInterest(balance, m_monthlyDeposit);
+      double monthlyInterest = calculateMonthlyInterest(balance, t_deposit);
       yearInterest += monthlyInterest;
-      balance += m_monthlyDeposit + monthlyInterest; // add deposit and interest
+      balance += t_deposit + monthlyInterest; // add deposit and interest
     }
 
-    printReportRow(year, balance, yearInterest);
+    results.push_back(YearlyResult{year, balance, yearInterest});
   }
+
+  return results;
+}
+
+// growth WITHOUT any extra monthly deposits
+// only the initial amount earns interest here
+vector<YearlyResult> Investment::calculateWithoutMonthlyDeposits() const {
+  return calculateYearlyResults(0.0);
+}
+
+// growth WITH the monthly deposits included
+// each month adds the deposit and interest to the balance
+vector<YearlyResult> Investment::calculateWithMonthlyDeposits() const {
+  return calculateYearlyResults(m_monthlyDeposit);
+}
+
+// prints the header section at the top of each report
+void Investment::printReportHeader(ostream &t_out,
+                                   const string &t_title) const {
+  t_out << endl;
+  t_out << setfill('=') << setw(66) << "=" << endl;
+  t_out << setfill(' ');
+
+  // figure out the padding so the title is centered
+  // right has to be set here since a row before this may have left it on left
+  int padding = (66 - static_cast<int>(t_title.length())) / 2;
+  t_out << right << setw(padding + static_cast<int>(t_title.length()))
+        << t_title << endl;
+
+  t_out << setfill('=') << setw(66) << "=" << endl;
+  t_out << setfill(' ');
+
+  // column labels
+  t_out << right << setw(8) << "Year" << setw(24) << "Year End Balance"
+        << setw(30) << "Year End Earned Interest" << endl;
+
+  // line under headers
+  t_out << setfill('-') << setw(66) << "-" << endl;
+  t_out << setfill(' ');
+}
+
+// prints one row of data (year number, balance, interest)
+void Investment::printReportRow(ostream &t_out, int t_year, double t_balance,
+                                double t_interest) const {
+  t_out << right << setw(8) << t_year << setw(15) << "$ " << fixed
+        << setprecision(2) << left << setw(12) << t_balance << right << setw(13)
+        << "$ " << fixed << setprecision(2) << left << setw(12) << t_interest
+        << endl;
+}
+
+// prints the header and then every year's row
+// the guard puts the caller's stream formatting back when this returns
+void Investment::printReport(ostream &t_out, const string &t_title,
+                             const vector<YearlyResult> &t_results) const {
+  StreamStateGuard streamGuard(t_out);
+
+  // start from plain formatting so something the caller left on (like
+  // showpos or scientific) cant change how the report looks
+  t_out.flags(ios_base::dec);
+  t_out.fill(' ');
+
+  printReportHeader(t_out, t_title);
+
+  for (const YearlyResult &result : t_results) {
+    printReportRow(t_out, result.year, result.yearEndBalance,
+                   result.yearEndInterest);
+  }
+}
+
+// report for growth WITHOUT any extra monthly deposits
+void Investment::displayWithoutMonthlyDeposits(ostream &t_out) const {
+  printReport(t_out, "Balance and Interest Without Additional Monthly Deposits",
+              calculateWithoutMonthlyDeposits());
+}
+
+// report for growth WITH the monthly deposits included
+void Investment::displayWithMonthlyDeposits(ostream &t_out) const {
+  printReport(t_out, "Balance and Interest With Additional Monthly Deposits",
+              calculateWithMonthlyDeposits());
 }
